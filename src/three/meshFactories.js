@@ -288,19 +288,32 @@ function shadeColor(color, amount) {
 
 export function createRoadMesh(color) {
   const group = new THREE.Group();
-  const road = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.12, 0.2), makeMaterial(color));
-  road.scale.setScalar(0.6);
-  road.position.y = 0.036;
+  group.name = 'road';
+
+  // Same glossy player color, dark outline, and pale base as settlements and cities.
+  const rim = new THREE.Mesh(
+    new THREE.BoxGeometry(0.81, 0.035, 0.26),
+    makePieceMaterial(PIECE_BASE_RIM_COLOR, { roughness: 0.6 }),
+  );
+  rim.position.y = 0.017;
+  const plate = new THREE.Mesh(
+    new THREE.BoxGeometry(0.76, 0.04, 0.225),
+    makePieceMaterial(PIECE_BASE_COLOR, { roughness: 0.55 }),
+  );
+  plate.position.y = 0.05;
+  rim.receiveShadow = true;
+  plate.receiveShadow = true;
+  rim.name = 'piece-base-rim';
+  plate.name = 'piece-base';
+  group.add(rim, plate);
+
+  const road = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.13, 0.165), makePieceMaterial(color));
+  road.name = 'player-piece-body';
+  road.position.y = 0.07 + 0.065;
   road.castShadow = true;
   group.add(road);
-  const outline = new THREE.Mesh(
-    road.geometry,
-    new THREE.MeshBasicMaterial({ color: PIECE_OUTLINE_COLOR, side: THREE.BackSide }),
-  );
-  outline.position.copy(road.position);
-  outline.scale.set(0.6 * 1.12, 0.6 * 1.5, 0.6 * 1.35);
-  outline.name = 'piece-outline';
-  group.add(outline);
+  const outline = addPieceOutline(group, road);
+  outline.scale.set(0.70 / 0.66, 0.17 / 0.13, 0.205 / 0.165);
   return group;
 }
 
@@ -310,6 +323,7 @@ export function createSettlementMesh(color) {
   addPieceBase(group, 0.27);
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.34), makePieceMaterial(color));
+  body.name = 'player-piece-body';
   body.position.y = 0.07 + 0.14;
   body.castShadow = true;
 
@@ -461,6 +475,7 @@ export function createCityMesh(color) {
   addPieceBase(group, 0.36);
 
   const base = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.34, 0.38), makePieceMaterial(color));
+  base.name = 'player-piece-body';
   base.position.set(-0.08, 0.07 + 0.17, 0);
   base.castShadow = true;
 

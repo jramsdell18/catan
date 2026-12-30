@@ -1233,6 +1233,7 @@ function App() {
           diceRoll={diceRoll}
           productionTileIds={productionTileIds}
           pendingRoadEdgeIds={selectedRoadBuildingEdges}
+          pendingRoadPlayerId={game?.currentPlayerId ?? null}
           cardGains={cardGains}
         />
         <AwardBanner award={currentAward} players={game?.players ?? activePlayers} />

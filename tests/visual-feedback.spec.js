@@ -261,3 +261,19 @@ test.describe('landscape trade panels keep the board visible', () => {
     }
   });
 });
+
+test('each player road uses the same color and material as their settlements and cities', async ({ page }) => {
+  test.setTimeout(120_000);
+  await startLocalGame(page, 4);
+  const expected = { red: '#c84335', blue: '#2f68b8', white: '#f4f1e8', orange: '#d98324' };
+  await expect.poll(async () => (await sceneStats(page)).pieceMaterials.length).toBe(16);
+  const pieces = (await sceneStats(page)).pieceMaterials;
+  for (const [playerId, color] of Object.entries(expected)) {
+    const own = pieces.filter((piece) => piece.playerId === playerId);
+    expect(own.filter((piece) => piece.type === 'road')).toHaveLength(2);
+    expect(own.filter((piece) => piece.type === 'settlement')).toHaveLength(2);
+    for (const piece of own) {
+      expect(piece).toMatchObject({ color, textured: false, roughness: 0.3, metalness: 0.06, outline: '#14100c' });
+    }
+  }
+});

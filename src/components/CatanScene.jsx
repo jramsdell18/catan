@@ -191,6 +191,7 @@ function fillPlacedPieces(group, activePlayers, topology, placements) {
     }
 
     const piece = createSettlementMesh(getPlayerColor(activePlayers, settlement.playerId));
+    piece.userData.playerId = settlement.playerId;
     piece.position.set(vertex.x, 0.1, vertex.z);
     group.add(piece);
   });
@@ -199,6 +200,7 @@ function fillPlacedPieces(group, activePlayers, topology, placements) {
     const vertex = topology.vertices.find((item) => item.id === city.vertexId);
     if (!vertex) return;
     const piece = createCityMesh(getPlayerColor(activePlayers, city.playerId));
+    piece.userData.playerId = city.playerId;
     piece.position.set(vertex.x, 0.1, vertex.z);
     group.add(piece);
   });
@@ -211,6 +213,7 @@ function fillPlacedPieces(group, activePlayers, topology, placements) {
     }
 
     const road = createRoadMesh(getPlayerColor(activePlayers, roadPlacement.playerId));
+    road.userData.playerId = roadPlacement.playerId;
     road.position.set(edge.x, 0.11, edge.z);
     road.rotation.y = edge.rotation + Math.PI / 2;
     group.add(road);
@@ -326,14 +329,16 @@ function stepCardGainAnimations(runtime, now) {
   });
 }
 
-function fillPendingRoadHighlights(group, topology, edgeIds) {
+function fillPendingRoadHighlights(group, topology, edgeIds, color) {
   edgeIds.forEach((edgeId) => {
     const edge = topology.edges.find((item) => item.id === edgeId);
     if (!edge) return;
-    const highlight = createRoadHighlightMesh(edge.length, '#63b3ed');
-    highlight.position.set(edge.x, 0.34, edge.z);
-    highlight.rotation.y = edge.rotation;
-    group.add(highlight);
+    // Preview the road exactly as it will look once placed; the pulse marks it as pending.
+    const preview = createRoadMesh(color);
+    preview.name = 'pending-road';
+    preview.position.set(edge.x, 0.12, edge.z);
+    preview.rotation.y = edge.rotation + Math.PI / 2;
+    group.add(preview);
   });
 }
 
@@ -396,6 +401,8 @@ function createRoadInventory(player, count) {
     const z = isRightSideRow ? -0.95 : -1.2 + row * 0.68;
     road.position.set(x, 0, z);
     road.rotation.y = -Math.PI / 2;
+    // Fit reserve roads between the inventory rows without overlapping.
+    road.scale.x = 0.78;
     group.add(road);
 
     return road;
@@ -532,8 +539,27 @@ function rebuildAnimatedHighlights(runtime) {
   });
 }
 
+function pieceMaterialStats(group) {
+  return group.children.flatMap((piece) => {
+    const body = piece.children.find((child) => child.name === 'player-piece-body');
+    if (!body) return [];
+    const outline = piece.children.find((child) => child.name === 'piece-outline');
+    return [{
+      type: piece.name,
+      playerId: piece.userData.playerId ?? null,
+      color: '#' + body.material.color.getHexString(),
+      textured: Boolean(body.material.map),
+      roughness: body.material.roughness,
+      metalness: body.material.metalness,
+      outline: outline ? '#' + outline.material.color.getHexString() : null,
+    }];
+  });
+}
+
 function publishSceneStats(runtime, snapshot) {
   window.__CATAN_SCENE_STATS = {
+    pieceMaterials: pieceMaterialStats(runtime.layers.pieces),
+    pendingRoadMaterials: pieceMaterialStats(runtime.layers.pendingRoads),
     renderId: runtime.renderId,
     hexes: snapshot.board.hexes.length,
     numberTokens: snapshot.board.hexes.filter((hex) => hex.number !== null).length,
@@ -571,6 +597,7 @@ function CatanScene({
   diceRoll,
   productionTileIds,
   pendingRoadEdgeIds,
+  pendingRoadPlayerId = null,
   cardGains = null,
 }) {
   const containerRef = useRef(null);
@@ -968,10 +995,15 @@ function CatanScene({
     const runtime = runtimeRef.current;
     if (!runtime) return;
     clearGroup(runtime.layers.pendingRoads);
-    fillPendingRoadHighlights(runtime.layers.pendingRoads, topology, pendingRoadEdgeIds);
+    fillPendingRoadHighlights(
+      runtime.layers.pendingRoads,
+      topology,
+      pendingRoadEdgeIds,
+      getPlayerColor(activePlayers, pendingRoadPlayerId),
+    );
     rebuildAnimatedHighlights(runtime);
     publishSceneStats(runtime, snapshotRef.current);
-  }, [topology, pendingRoadEdgeIds]);
+  }, [topology, pendingRoadEdgeIds, activePlayers, pendingRoadPlayerId]);
 
   // "+N" labels and flying cards over decks after players receive cards.
   useEffect(() => {
