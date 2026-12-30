@@ -42,3 +42,15 @@ describe('game event toasts', () => {
     expect(createToastsFromLog({ players, log: history }, 0)).toEqual([]);
   });
 });
+
+describe('toast player colours', () => {
+  it('marks every mentioned player name so it can show that player colour swatch', async () => {
+    const { splitToastByPlayers } = await import('../../src/game/toasts.js');
+    const parts = splitToastByPlayers('Blue (bot) offered a trade to Red', players);
+    expect(parts.filter((part) => part.playerId).map((part) => [part.playerId, part.color])).toEqual([
+      ['blue', '#2f68b8'],
+      ['red', '#c84335'],
+    ]);
+    expect(parts.map((part) => part.text).join('')).toBe('Blue (bot) offered a trade to Red');
+  });
+});

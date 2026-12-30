@@ -7,7 +7,8 @@ import {
   createCityMesh,
   createDiceMesh,
   createHexHighlightMesh,
-  createHexOutlineHighlightMesh,
+  createGainLabelSprite,
+  createTokenHighlightMesh,
   createHexTileMesh,
   createPortMesh,
   createResourceCardMesh,
@@ -96,15 +97,68 @@ function fillTerrain(group, board) {
   });
 }
 
-function fillRobber(group, board, robberTileId) {
+const ROBBER_BASE_Y = 0.18;
+const ROBBER_MOVE_SECONDS = 1.15;
+const ROBBER_HOP_HEIGHT = 1.35;
+
+function robberPositionFor(board, robberTileId) {
   const hex = board.hexes.find((item) => item.hexId === robberTileId);
-  if (!hex) {
+  return hex ? new THREE.Vector3(hex.world.x, ROBBER_BASE_Y, hex.world.z) : null;
+}
+
+/**
+ * Keeps one robber mesh and hops it along an arc when it moves to another hex,
+ * instead of teleporting. Reduced-motion users get a quick slide with no hop.
+ */
+function updateRobber(runtime, board, robberTileId) {
+  const group = runtime.layers.robber;
+  const target = robberPositionFor(board, robberTileId);
+  if (!target) {
+    clearGroup(group);
+    runtime.robberMove = null;
+    runtime.robberTileId = null;
     return;
   }
 
-  const robber = createRobberMesh();
-  robber.position.set(hex.world.x, 0.18, hex.world.z);
-  group.add(robber);
+  let robber = group.children[0];
+  if (!robber) {
+    robber = createRobberMesh();
+    robber.position.copy(target);
+    group.add(robber);
+    runtime.robberMove = null;
+    runtime.robberTileId = robberTileId;
+    return;
+  }
+
+  if (runtime.robberTileId === robberTileId) return;
+
+  const from = robber.position.clone();
+  runtime.robberTileId = robberTileId;
+  runtime.robberMove = {
+    robber,
+    from,
+    to: target,
+    startedAt: performance.now() / 1000,
+    duration: runtime.reducedMotion ? 0.35 : ROBBER_MOVE_SECONDS,
+    hop: runtime.reducedMotion ? 0 : ROBBER_HOP_HEIGHT,
+  };
+}
+
+function stepRobberMove(runtime, now) {
+  const move = runtime.robberMove;
+  if (!move) return;
+  const progress = Math.min(Math.max((now - move.startedAt) / move.duration, 0), 1);
+  const eased = progress < 0.5 ? 2 * progress * progress : 1 - ((-2 * progress + 2) ** 2) / 2;
+  move.robber.position.lerpVectors(move.from, move.to, eased);
+  move.robber.position.y += Math.sin(progress * Math.PI) * move.hop;
+  // Small tumble while airborne.
+  move.robber.rotation.y = Math.sin(progress * Math.PI) * 0.9;
+  move.robber.rotation.z = Math.sin(progress * Math.PI * 2) * 0.18;
+  if (progress >= 1) {
+    move.robber.position.copy(move.to);
+    move.robber.rotation.set(0, 0, 0);
+    runtime.robberMove = null;
+  }
 }
 
 function fillPorts(group, ports, topology) {
@@ -137,7 +191,8 @@ function fillPlacedPieces(group, activePlayers, topology, placements) {
     }
 
     const piece = createSettlementMesh(getPlayerColor(activePlayers, settlement.playerId));
-    piece.position.set(vertex.x, 0.11, vertex.z);
+    piece.userData.playerId = settlement.playerId;
+    piece.position.set(vertex.x, 0.1, vertex.z);
     group.add(piece);
   });
 
@@ -145,7 +200,8 @@ function fillPlacedPieces(group, activePlayers, topology, placements) {
     const vertex = topology.vertices.find((item) => item.id === city.vertexId);
     if (!vertex) return;
     const piece = createCityMesh(getPlayerColor(activePlayers, city.playerId));
-    piece.position.set(vertex.x, 0.11, vertex.z);
+    piece.userData.playerId = city.playerId;
+    piece.position.set(vertex.x, 0.1, vertex.z);
     group.add(piece);
   });
 
@@ -157,6 +213,7 @@ function fillPlacedPieces(group, activePlayers, topology, placements) {
     }
 
     const road = createRoadMesh(getPlayerColor(activePlayers, roadPlacement.playerId));
+    road.userData.playerId = roadPlacement.playerId;
     road.position.set(edge.x, 0.11, edge.z);
     road.rotation.y = edge.rotation + Math.PI / 2;
     group.add(road);
@@ -195,24 +252,93 @@ function fillBoardHighlights(group, legalTargets, interactionMode, interactionTa
 function fillProductionHighlights(group, board, productionTileIds) {
   productionTileIds.forEach((tileId) => {
     const hex = board.hexes.find((item) => item.hexId === tileId);
-    if (!hex) return;
-    const highlight = createHexOutlineHighlightMesh();
-    const baseY = 0.18;
-    highlight.position.set(hex.world.x, baseY, hex.world.z);
-    highlight.userData.baseY = baseY;
-    highlight.userData.riseAmount = 0.035;
+    if (!hex || !hex.number) return;
+    const highlight = createTokenHighlightMesh();
+    highlight.position.set(hex.world.x, 0, hex.world.z);
+    highlight.userData.tokenHighlight = true;
     group.add(highlight);
   });
 }
 
-function fillPendingRoadHighlights(group, topology, edgeIds) {
+const GAIN_LABEL_SECONDS = 2.4;
+
+function deckWorldPosition(playerIndex) {
+  const spot = PLAYER_RACK_SPOTS[playerIndex % PLAYER_RACK_SPOTS.length];
+  const local = new THREE.Vector3(2.1, 0, -0.72).applyAxisAngle(new THREE.Vector3(0, 1, 0), spot.rotation);
+  return new THREE.Vector3(spot.x + local.x, PLAYER_TABLE_SURFACE_Y, spot.z + local.z);
+}
+
+/** "+N" labels and small flying cards above each receiving player's deck on the table. */
+function fillCardGains(group, activePlayers, cardGains, animations, reducedMotion) {
+  if (!cardGains) return;
+  const now = performance.now() / 1000;
+  activePlayers.forEach((player, index) => {
+    const gain = cardGains.byPlayer?.[player.id];
+    if (!gain || gain.total <= 0) return;
+    const deck = deckWorldPosition(index);
+    const label = createGainLabelSprite('+' + gain.total, gain.isSelf ? '#1f7a3a' : '#3d5a4c');
+    label.position.set(deck.x, deck.y + 0.75, deck.z);
+    group.add(label);
+    const flying = [];
+    if (!reducedMotion) {
+      const cards = Math.min(gain.total, 3);
+      for (let i = 0; i < cards; i += 1) {
+        const card = createResourceCardMesh();
+        card.scale.setScalar(0.55);
+        group.add(card);
+        flying.push({ card, delay: i * 0.16 });
+      }
+    }
+    animations.push({
+      label,
+      flying,
+      deck,
+      startedAt: now,
+      duration: GAIN_LABEL_SECONDS,
+      isSelf: Boolean(gain.isSelf),
+    });
+  });
+}
+
+function stepCardGainAnimations(runtime, now) {
+  runtime.cardGainAnimations.forEach((animation) => {
+    const t = Math.min(Math.max((now - animation.startedAt) / animation.duration, 0), 1);
+    const rise = runtime.reducedMotion ? 0.2 : 0.2 + t * 0.7;
+    animation.label.position.y = animation.deck.y + 0.75 + rise;
+    const fade = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
+    const pop = t < 0.15 ? 0.6 + (t / 0.15) * 0.4 : 1;
+    animation.label.material.opacity = fade * (animation.isSelf ? 1 : 0.85);
+    animation.label.scale.set(1.05 * pop, 0.61 * pop, 1);
+    animation.flying.forEach(({ card, delay }) => {
+      const ft = Math.min(Math.max((now - animation.startedAt - delay) / 0.7, 0), 1);
+      const eased = 1 - (1 - ft) ** 3;
+      // Cards fly in from above the middle of the table and land on the deck.
+      const startX = animation.deck.x * 0.35;
+      const startZ = animation.deck.z * 0.35;
+      card.position.set(
+        THREE.MathUtils.lerp(startX, animation.deck.x, eased),
+        THREE.MathUtils.lerp(1.6, animation.deck.y + 0.05, eased) + Math.sin(ft * Math.PI) * 0.6,
+        THREE.MathUtils.lerp(startZ, animation.deck.z, eased),
+      );
+      card.rotation.y = (1 - eased) * Math.PI * 1.5;
+      card.visible = ft < 1;
+    });
+    if (t >= 1) {
+      animation.label.visible = false;
+    }
+  });
+}
+
+function fillPendingRoadHighlights(group, topology, edgeIds, color) {
   edgeIds.forEach((edgeId) => {
     const edge = topology.edges.find((item) => item.id === edgeId);
     if (!edge) return;
-    const highlight = createRoadHighlightMesh(edge.length, '#63b3ed');
-    highlight.position.set(edge.x, 0.34, edge.z);
-    highlight.rotation.y = edge.rotation;
-    group.add(highlight);
+    // Preview the road exactly as it will look once placed; the pulse marks it as pending.
+    const preview = createRoadMesh(color);
+    preview.name = 'pending-road';
+    preview.position.set(edge.x, 0.12, edge.z);
+    preview.rotation.y = edge.rotation + Math.PI / 2;
+    group.add(preview);
   });
 }
 
@@ -275,6 +401,8 @@ function createRoadInventory(player, count) {
     const z = isRightSideRow ? -0.95 : -1.2 + row * 0.68;
     road.position.set(x, 0, z);
     road.rotation.y = -Math.PI / 2;
+    // Fit reserve roads between the inventory rows without overlapping.
+    road.scale.x = 0.78;
     group.add(road);
 
     return road;
@@ -411,8 +539,27 @@ function rebuildAnimatedHighlights(runtime) {
   });
 }
 
+function pieceMaterialStats(group) {
+  return group.children.flatMap((piece) => {
+    const body = piece.children.find((child) => child.name === 'player-piece-body');
+    if (!body) return [];
+    const outline = piece.children.find((child) => child.name === 'piece-outline');
+    return [{
+      type: piece.name,
+      playerId: piece.userData.playerId ?? null,
+      color: '#' + body.material.color.getHexString(),
+      textured: Boolean(body.material.map),
+      roughness: body.material.roughness,
+      metalness: body.material.metalness,
+      outline: outline ? '#' + outline.material.color.getHexString() : null,
+    }];
+  });
+}
+
 function publishSceneStats(runtime, snapshot) {
   window.__CATAN_SCENE_STATS = {
+    pieceMaterials: pieceMaterialStats(runtime.layers.pieces),
+    pendingRoadMaterials: pieceMaterialStats(runtime.layers.pendingRoads),
     renderId: runtime.renderId,
     hexes: snapshot.board.hexes.length,
     numberTokens: snapshot.board.hexes.filter((hex) => hex.number !== null).length,
@@ -423,6 +570,11 @@ function publishSceneStats(runtime, snapshot) {
     placedSettlements: snapshot.placements.settlements.length,
     placedCities: snapshot.placements.cities.length,
     productionHighlights: snapshot.productionTileIds.length,
+    productionTokenHighlights: runtime.layers.production.children.filter((child) => child.userData.tokenHighlight).length,
+    productionHexOutlines: runtime.layers.production.children.filter((child) => !child.userData.tokenHighlight).length,
+    robberAnimating: Boolean(runtime.robberMove),
+    robberVisualTileId: runtime.robberTileId ?? null,
+    cardGainLabels: runtime.layers.cardGains.children.filter((child) => child.name === 'gain-label').length,
     pendingRoads: snapshot.pendingRoadEdgeIds.length,
     dice: getDiceValues(snapshot.diceRoll),
     worldChildren: runtime.world.children.length,
@@ -445,6 +597,8 @@ function CatanScene({
   diceRoll,
   productionTileIds,
   pendingRoadEdgeIds,
+  pendingRoadPlayerId = null,
+  cardGains = null,
 }) {
   const containerRef = useRef(null);
   const cameraStateRef = useRef(null);
@@ -467,6 +621,7 @@ function CatanScene({
     diceRoll,
     productionTileIds,
     pendingRoadEdgeIds,
+    cardGains,
   };
 
   // Mount once: WebGL context, camera, lights, static tables, animation loop.
@@ -531,6 +686,7 @@ function CatanScene({
       pendingRoads: createLayerGroup('pending-road-building'),
       playerAreas: createLayerGroup('player-areas'),
       dice: createLayerGroup('dice-area'),
+      cardGains: createLayerGroup('card-gain-animations'),
     };
 
     Object.values(layers).forEach((layer) => world.add(layer));
@@ -538,6 +694,7 @@ function CatanScene({
     const interactionTargets = [];
     const animatedHighlights = [];
     const animatedDice = [];
+    const cardGainAnimations = [];
     const requiredSceneTextures = 2;
     const sceneTextureSettleMs = 1500;
     let loadedSceneTextures = 0;
@@ -621,6 +778,10 @@ function CatanScene({
       interactionTargets,
       animatedHighlights,
       animatedDice,
+      cardGainAnimations,
+      robberMove: null,
+      robberTileId: null,
+      reducedMotion: Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
       hasInitializedCamera: false,
     };
     runtimeRef.current = runtime;
@@ -687,6 +848,12 @@ function CatanScene({
       const now = performance.now() / 1000;
       const pulse = 1 + Math.sin(now * 4) * 0.08;
       runtime.animatedHighlights.forEach((highlight) => {
+        if (highlight.userData.tokenHighlight) {
+          // Gentle pulse on the token ring only; stays centred on the token.
+          const tokenPulse = runtime.reducedMotion ? 1 : 1 + Math.sin(now * 5) * 0.07;
+          highlight.scale.setScalar(tokenPulse);
+          return;
+        }
         highlight.scale.setScalar(pulse);
         if (Number.isFinite(highlight.userData.baseY)) {
           const riseAmount = highlight.userData.riseAmount ?? 0;
@@ -710,6 +877,9 @@ function CatanScene({
           THREE.MathUtils.lerp(animation.startRotation.z, animation.targetRotation.z, eased),
         );
       });
+
+      stepRobberMove(runtime, now);
+      stepCardGainAnimations(runtime, now);
 
       controls.update();
       renderer.render(scene, camera);
@@ -772,8 +942,7 @@ function CatanScene({
   useEffect(() => {
     const runtime = runtimeRef.current;
     if (!runtime) return;
-    clearGroup(runtime.layers.robber);
-    fillRobber(runtime.layers.robber, board, robberTileId);
+    updateRobber(runtime, board, robberTileId);
     publishSceneStats(runtime, snapshotRef.current);
   }, [board, robberTileId]);
 
@@ -826,10 +995,25 @@ function CatanScene({
     const runtime = runtimeRef.current;
     if (!runtime) return;
     clearGroup(runtime.layers.pendingRoads);
-    fillPendingRoadHighlights(runtime.layers.pendingRoads, topology, pendingRoadEdgeIds);
+    fillPendingRoadHighlights(
+      runtime.layers.pendingRoads,
+      topology,
+      pendingRoadEdgeIds,
+      getPlayerColor(activePlayers, pendingRoadPlayerId),
+    );
     rebuildAnimatedHighlights(runtime);
     publishSceneStats(runtime, snapshotRef.current);
-  }, [topology, pendingRoadEdgeIds]);
+  }, [topology, pendingRoadEdgeIds, activePlayers, pendingRoadPlayerId]);
+
+  // "+N" labels and flying cards over decks after players receive cards.
+  useEffect(() => {
+    const runtime = runtimeRef.current;
+    if (!runtime) return;
+    clearGroup(runtime.layers.cardGains);
+    runtime.cardGainAnimations.length = 0;
+    fillCardGains(runtime.layers.cardGains, activePlayers, cardGains, runtime.cardGainAnimations, runtime.reducedMotion);
+    publishSceneStats(runtime, snapshotRef.current);
+  }, [activePlayers, cardGains]);
 
   // Per-player card racks and piece inventories.
   useEffect(() => {

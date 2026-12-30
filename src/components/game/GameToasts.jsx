@@ -15,7 +15,16 @@ function GameToast({ toast, onDone }) {
       data-player-id={toast.playerId ?? ''}
     >
       <span className="game-toast-dot" aria-hidden="true" />
-      {toast.message}
+      <span className="game-toast-text">
+        {(toast.parts ?? [{ text: toast.message }]).map((part, index) => (
+          part.playerId ? (
+            <span key={index} className="game-toast-player" data-player-id={part.playerId} style={{ '--toast-player-color': part.color }}>
+              <span className="game-toast-swatch" aria-hidden="true" />
+              {part.text}
+            </span>
+          ) : <span key={index}>{part.text}</span>
+        ))}
+      </span>
     </li>
   );
 }

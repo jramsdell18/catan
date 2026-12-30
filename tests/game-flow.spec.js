@@ -558,6 +558,9 @@ test.describe('setup snake through production turn', () => {
     let roadState = await getTestState(page);
     await page.evaluate((edgeId) => window.__CATAN_TEST_API.selectTarget(edgeId), roadState.roadOptions[0]);
     await expect.poll(async () => (await getTestState(page)).selectedRoadBuildingEdges.length).toBe(1);
+    await expect.poll(async () => page.evaluate(() => window.__CATAN_SCENE_STATS.pendingRoadMaterials)).toEqual([
+      expect.objectContaining({ type: 'pending-road', color: '#c84335', textured: false, roughness: 0.3, outline: '#14100c' }),
+    ]);
     roadState = await getTestState(page);
     await page.evaluate((edgeId) => window.__CATAN_TEST_API.selectTarget(edgeId), roadState.roadOptions[0]);
     await expect.poll(async () => (await getTestState(page)).roadCount).toBe(beforeRoads.roadCount + 2);

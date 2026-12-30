@@ -83,6 +83,36 @@ export function createToastsFromLog(game, previousLength) {
     const event = describeGameEvent(entry, game, { isLatest: index === log.length - 1 });
     if (!event) return [];
     const color = game.players.find((player) => player.id === event.playerId)?.color ?? '#43534c';
-    return [{ id: `${index}-${entry.type}-${entry.playerId}`, ...event, color }];
+    return [{ id: `${index}-${entry.type}-${entry.playerId}`, ...event, color, parts: splitToastByPlayers(event.message, game.players) }];
   });
+}
+
+/**
+ * Splits a toast message around every player name it mentions, so each name can
+ * be drawn with that player's colour swatch (e.g. "Blue offered a trade to Red").
+ * @returns {{ text: string, playerId?: string, color?: string }[]}
+ */
+export function splitToastByPlayers(message, players = []) {
+  const named = players
+    .filter((player) => player?.name)
+    .map((player) => ({ player, name: String(player.name) }))
+    .sort((a, b) => b.name.length - a.name.length);
+  const parts = [];
+  let rest = String(message ?? '');
+  while (rest.length > 0) {
+    let best = null;
+    for (const entry of named) {
+      const at = rest.indexOf(entry.name);
+      if (at === -1) continue;
+      if (!best || at < best.at) best = { at, entry };
+    }
+    if (!best) {
+      parts.push({ text: rest });
+      break;
+    }
+    if (best.at > 0) parts.push({ text: rest.slice(0, best.at) });
+    parts.push({ text: best.entry.name, playerId: best.entry.player.id, color: best.entry.player.color });
+    rest = rest.slice(best.at + best.entry.name.length);
+  }
+  return parts;
 }
