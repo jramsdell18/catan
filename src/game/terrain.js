@@ -12,7 +12,7 @@ export const TERRAIN_TYPES = {
     label: 'Fields',
     resource: 'hay',
     count: 4,
-    color: '#f0c928',
+    color: '#ffdc16',
     textColor: '#211a08',
   },
   hills: {
@@ -28,7 +28,7 @@ export const TERRAIN_TYPES = {
     label: 'Mountains',
     resource: 'ore',
     count: 3,
-    color: '#5867a3',
+    color: '#a675cc',
     textColor: '#ffffff',
   },
   pasture: {
@@ -44,7 +44,7 @@ export const TERRAIN_TYPES = {
     label: 'Desert',
     resource: null,
     count: 1,
-    color: '#d7a45f',
+    color: '#f8e6bc',
     textColor: '#24160b',
   },
 };

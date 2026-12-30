@@ -21,7 +21,38 @@ const NUMBER_TOKEN_PIPS = {
 };
 
 let plasticTexture = null;
+let neutralTexture = null;
 const waitingForPlasticTexture = new Set();
+const waitingForNeutralTexture = new Set();
+
+// The original surface texture is green and tints everything that uses it.
+// A bright neutral version keeps its detail while letting wheat, ore, and desert
+// show their own colors.
+function createNeutralTexture(texture) {
+  const image = texture.image;
+  const canvas = document.createElement('canvas');
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  context.drawImage(image, 0, 0);
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+  const data = pixels.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const luminance = data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
+    const value = Math.min(255, Math.max(190, 225 + (luminance - 135) * 0.35));
+    data[i] = value;
+    data[i + 1] = value;
+    data[i + 2] = value;
+  }
+  context.putImageData(pixels, 0, 0);
+  const neutral = new THREE.CanvasTexture(canvas);
+  neutral.colorSpace = THREE.SRGBColorSpace;
+  neutral.wrapS = texture.wrapS;
+  neutral.wrapT = texture.wrapT;
+  neutral.repeat.copy(texture.repeat);
+  neutral.userData.sharedAsset = true;
+  return neutral;
+}
 
 new THREE.TextureLoader().load(plasticTextureUrl, (texture) => {
   plasticTexture = texture;
@@ -30,15 +61,21 @@ new THREE.TextureLoader().load(plasticTextureUrl, (texture) => {
   plasticTexture.wrapT = THREE.RepeatWrapping;
   plasticTexture.repeat.set(1.4, 1.4);
   plasticTexture.userData.sharedAsset = true;
+  neutralTexture = createNeutralTexture(texture);
 
   waitingForPlasticTexture.forEach((material) => {
     material.map = plasticTexture;
     material.needsUpdate = true;
   });
   waitingForPlasticTexture.clear();
+  waitingForNeutralTexture.forEach((material) => {
+    material.map = neutralTexture;
+    material.needsUpdate = true;
+  });
+  waitingForNeutralTexture.clear();
 });
 
-function makeMaterial(color, options = {}) {
+function makeMaterial(color, options = {}, { neutral = false } = {}) {
   const material = new THREE.MeshStandardMaterial({
     color,
     roughness: 0.72,
@@ -46,11 +83,13 @@ function makeMaterial(color, options = {}) {
     ...options,
   });
 
-  if (plasticTexture) {
-    material.map = plasticTexture;
+  const texture = neutral ? neutralTexture : plasticTexture;
+  const waiting = neutral ? waitingForNeutralTexture : waitingForPlasticTexture;
+  if (texture) {
+    material.map = texture;
   } else {
-    waitingForPlasticTexture.add(material);
-    material.addEventListener('dispose', () => waitingForPlasticTexture.delete(material));
+    waiting.add(material);
+    material.addEventListener('dispose', () => waiting.delete(material));
   }
 
   return material;
@@ -217,7 +256,8 @@ export function createHexTileMesh(hex, radius = 1) {
   group.name = `${hex.hexId}-${terrain.id}`;
 
   const geometry = new THREE.CylinderGeometry(radius, radius, HEX_HEIGHT, 6, 1, false, HEX_TILE_CORNER_START);
-  const mesh = new THREE.Mesh(geometry, makeMaterial(terrain.color));
+  const trueColorTerrain = ['fields', 'mountains', 'desert'].includes(terrain.id);
+  const mesh = new THREE.Mesh(geometry, makeMaterial(terrain.color, {}, { neutral: trueColorTerrain }));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   group.add(mesh);
