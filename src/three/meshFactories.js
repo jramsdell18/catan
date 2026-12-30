@@ -26,7 +26,7 @@ const waitingForPlasticTexture = new Set();
 const waitingForNeutralTexture = new Set();
 
 // The original surface texture is green and tints everything that uses it.
-// A bright neutral version keeps its detail while letting wheat, ore, and desert
+// A muted neutral version keeps its detail while letting wheat, ore, and desert
 // show their own colors.
 function createNeutralTexture(texture) {
   const image = texture.image;
@@ -39,7 +39,7 @@ function createNeutralTexture(texture) {
   const data = pixels.data;
   for (let i = 0; i < data.length; i += 4) {
     const luminance = data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
-    const value = Math.min(255, Math.max(190, 225 + (luminance - 135) * 0.35));
+    const value = Math.min(185, Math.max(115, 148 + (luminance - 135) * 0.65));
     data[i] = value;
     data[i + 1] = value;
     data[i + 2] = value;
