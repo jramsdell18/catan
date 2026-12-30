@@ -20,7 +20,27 @@ function getHandCount(player) {
   return Object.values(player.resources ?? {}).reduce((sum, amount) => sum + amount, 0);
 }
 
-function ResourceStrip({ game, playerView = null }) {
+function GainBadge({ amount, subtle = false, testId }) {
+  if (!amount || amount <= 0) return null;
+  return (
+    <span className={'card-gain-badge' + (subtle ? ' is-subtle' : '')} aria-hidden="true" data-testid={testId}>
+      +{amount}
+    </span>
+  );
+}
+
+function FlyingCards({ amount }) {
+  if (!amount || amount <= 0) return null;
+  return (
+    <span className="card-gain-flies" aria-hidden="true">
+      {Array.from({ length: Math.min(amount, 3) }, (_, index) => (
+        <span key={index} className="card-gain-fly" style={{ '--fly-index': index }} />
+      ))}
+    </span>
+  );
+}
+
+function ResourceStrip({ game, playerView = null, cardGains = null }) {
   const source = playerView ?? game;
   if (!source) return null;
 
@@ -36,24 +56,6 @@ function ResourceStrip({ game, playerView = null }) {
 
   return (
     <div className="resource-strip" aria-label="Player resources" data-testid="player-resources">
-      <ul className="hud-players" aria-label="Hand counts">
-        {players.map((player) => {
-          const count = getHandCount(player);
-          return (
-            <li
-              key={player.id}
-              className={`hud-player-chip${player.id === currentPlayerId ? ' is-current' : ''}${player.isSelf ? ' is-self' : ''}`}
-              style={{ '--chip-color': colorOf(player.id) }}
-              data-testid={`hand-count-${player.id}`}
-              aria-label={`${player.name}: ${count} ${count === 1 ? 'card' : 'cards'}, ${getVictoryPoints(player)} victory points`}
-            >
-              <span className="hud-player-dot" aria-hidden="true" />
-              <span className="hud-player-name">{player.name}</span>
-              <strong>{count}</strong>
-            </li>
-          );
-        })}
-      </ul>
       <div
         className="player-state active"
         data-testid={`player-state-${visiblePlayer.id}`}
@@ -71,9 +73,15 @@ function ResourceStrip({ game, playerView = null }) {
                 title={resource.label}
                 aria-label={`${resource.label}: ${visiblePlayer.resources[resource.id] ?? 0}`}
                 data-empty={(visiblePlayer.resources[resource.id] ?? 0) === 0 ? 'true' : 'false'}
+                data-gain={cardGains?.byPlayer?.[visiblePlayer.id]?.resources?.[resource.id] ?? 0}
               >
-                <span aria-hidden="true">{resource.icon}</span>
+                <span className="resource-chip-icon" aria-hidden="true">{resource.icon}</span>
                 <strong>{visiblePlayer.resources[resource.id] ?? 0}</strong>
+                <GainBadge
+                  amount={cardGains?.byPlayer?.[visiblePlayer.id]?.resources?.[resource.id]}
+                  testId={`resource-gain-${resource.id}`}
+                />
+                <FlyingCards amount={cardGains?.byPlayer?.[visiblePlayer.id]?.resources?.[resource.id]} />
               </span>
             ))
             : `${getHandCount(visiblePlayer)} cards`}
@@ -95,6 +103,10 @@ function ResourceStrip({ game, playerView = null }) {
         >
           <span className="player-stat-icon" aria-hidden="true">D</span>
           <strong>{getDevelopmentCardCount(visiblePlayer)}</strong>
+          <GainBadge
+            amount={cardGains?.byPlayer?.[visiblePlayer.id]?.development}
+            testId="development-gain"
+          />
         </span>
       </div>
     </div>

@@ -21,6 +21,8 @@ function LiveKitTableCall({
   onDataMessage,
   onLocalParticipantChange,
   onParticipantPresenceChange,
+  onParticipantsChange = null,
+  onCallControlsChange = null,
 }) {
   const roomRef = useRef(null);
   const cleanupRoomEventsRef = useRef(null);
@@ -42,6 +44,7 @@ function LiveKitTableCall({
   const roomName = roomInfo.roomName;
   const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${roomName}`;
   const isJoined = connectionState === 'connected';
+
   const isJoining = connectionState === 'joining';
   const localParticipant = participants.find((participant) => participant.isLocal) ?? null;
   const mediaPublishedRef = useRef(false);
@@ -53,6 +56,41 @@ function LiveKitTableCall({
     () => new Map(playerStats.map((stats) => [stats.playerId, stats])),
     [playerStats],
   );
+
+  // Share participant video tracks with the compact player strip (mobile layout).
+  useEffect(() => {
+    onParticipantsChange?.(participantsByPlayerId);
+  }, [onParticipantsChange, participantsByPlayerId]);
+
+  // Mic / camera / leave controls live in the settings gear now.
+  const micEnabled = Boolean(localParticipant?.isMicrophoneEnabled);
+  const cameraEnabled = Boolean(localParticipant?.isCameraEnabled);
+  const callControlsRef = useRef({});
+  callControlsRef.current = {
+    toggleMicrophone: handleToggleMicrophone,
+    toggleCamera: handleToggleCamera,
+    startAudio: handleStartAudio,
+    copyInvite: handleCopyInvite,
+    leave: handleLeave,
+  };
+  useEffect(() => {
+    if (!onCallControlsChange) return;
+    if (!isJoined) {
+      onCallControlsChange(null);
+      return;
+    }
+    onCallControlsChange({
+      micEnabled,
+      cameraEnabled,
+      needsAudioStart,
+      toggleMicrophone: () => callControlsRef.current.toggleMicrophone(),
+      toggleCamera: () => callControlsRef.current.toggleCamera(),
+      startAudio: () => callControlsRef.current.startAudio(),
+      copyInvite: () => callControlsRef.current.copyInvite(),
+      leave: () => callControlsRef.current.leave(),
+    });
+  }, [cameraEnabled, isJoined, micEnabled, needsAudioStart, onCallControlsChange]);
+  useEffect(() => () => onCallControlsChange?.(null), [onCallControlsChange]);
 
   useEffect(() => {
     onDataMessageRef.current = onDataMessage;
@@ -297,58 +335,11 @@ function LiveKitTableCall({
       </div>
 
       {isJoined ? (
-      <div className="livekit-call-widget">
-          {controlsCollapsed ? (
-            <button
-              type="button"
-              className={`livekit-collapse-toggle${localParticipant?.isMicrophoneEnabled ? '' : ' is-muted'}`}
-              onClick={() => setControlsCollapsed(false)}
-              aria-label="Open voice controls"
-              title="Open voice controls"
-              data-testid="open-voice-controls"
-            >
-              <span aria-hidden="true">{localParticipant?.isMicrophoneEnabled ? 'Mic' : 'Mute'}</span>
-            </button>
-          ) : (
-            <div className="livekit-control-strip" aria-label="LiveKit call controls">
-              <div className="livekit-control-heading">
-                <strong>{localParticipant?.name || 'Joined'}</strong>
-                <button
-                  type="button"
-                  className="livekit-icon-button"
-                  onClick={() => setControlsCollapsed(true)}
-                  aria-label="Collapse voice controls"
-                  title="Collapse voice controls"
-                  data-testid="collapse-voice-controls"
-                >
-                  -
-                </button>
-              </div>
-              <button type="button" onClick={handleToggleMicrophone}>
-                {localParticipant?.isMicrophoneEnabled ? 'Mute' : 'Unmute'}
-              </button>
-              <button type="button" onClick={handleToggleCamera}>
-                {localParticipant?.isCameraEnabled ? 'Camera off' : 'Camera on'}
-              </button>
-              {needsAudioStart && (
-                <button type="button" onClick={handleStartAudio}>
-                  Start audio
-                </button>
-              )}
-              <button type="button" className="secondary-button" onClick={handleCopyInvite}>
-                Copy invite
-              </button>
-              <button type="button" className="secondary-button" onClick={handleLeave}>
-                Leave
-              </button>
-            </div>
-          )}
-        {(!controlsCollapsed || statusMessage) && (
-          <p className="livekit-status" role="status" aria-live="polite">
-            {statusMessage}
-          </p>
-        )}
-      </div>
+      statusMessage && (
+        <p className="livekit-status livekit-status-floating" role="status" aria-live="polite">
+          {statusMessage}
+        </p>
+      )
       ) : !hideJoin && (
           <form className="start-overlay lobby-card lobby-join" onSubmit={handleJoin} data-testid="lobby-join" aria-labelledby="lobby-join-title">
             <p className="eyebrow">{roomInfo.isRoomCreator ? 'Catan with friends' : 'You’re invited'}</p>

@@ -73,7 +73,7 @@ function GameControlPanel(props) {
       </div>
 
       <div className="hud-bottom">
-        <ResourceStrip game={game} playerView={playerView} />
+        <ResourceStrip game={game} playerView={playerView} cardGains={props.cardGains ?? null} />
         <div className="hud-actions" role="toolbar" aria-label="Turn actions">
           {showBuild && (
             <BuildControls

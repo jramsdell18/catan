@@ -69,20 +69,55 @@ function BundleChips({ bundle }) {
   );
 }
 
-function TradeSheet({ title, onClose, children, footer, testId, labelledBy = 'trade-sheet-title' }) {
+/** Coloured swatch + username, used wherever the UI says who wants to trade. */
+export function PlayerTag({ name, color, testId }) {
   return (
-    <div className="board-sheet-backdrop" data-testid={`${testId}-backdrop`}>
-      <section className="board-sheet trade-sheet" role="dialog" aria-modal="true" aria-labelledby={labelledBy} data-testid={testId}>
+    <span className="player-tag" style={{ '--tag-color': color }} data-testid={testId}>
+      <span className="trade-swatch" style={{ '--swatch-color': color }} aria-hidden="true" />
+      <strong className="player-tag-name">{name}</strong>
+    </span>
+  );
+}
+
+/**
+ * Compact trade panel docked at the bottom of the screen. It has no backdrop,
+ * so the board stays visible while composing an offer or answering one, and it
+ * can be collapsed to a single header bar.
+ */
+function TradeSheet({ title, titleContent = null, onClose, children, footer, testId, labelledBy = 'trade-sheet-title' }) {
+  const [collapsed, setCollapsed] = useState(false);
+  return (
+    <div className="trade-dock" data-testid={testId + '-backdrop'} data-collapsed={collapsed ? 'true' : 'false'}>
+      <section
+        className={'board-sheet trade-sheet trade-panel' + (collapsed ? ' is-collapsed' : '')}
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby={labelledBy}
+        data-testid={testId}
+      >
         <header className="board-sheet-header">
-          <h2 id={labelledBy}>{title}</h2>
-          {onClose && (
-            <button type="button" className="sheet-close" onClick={onClose} aria-label="Close trade" data-testid="trade-close">
-              ×
+          <h2 id={labelledBy}>{titleContent ?? title}</h2>
+          <span className="trade-panel-header-actions">
+            <button
+              type="button"
+              className="sheet-collapse"
+              onClick={() => setCollapsed((value) => !value)}
+              aria-expanded={!collapsed}
+              aria-label={collapsed ? 'Expand trade panel' : 'Collapse trade panel to see the board'}
+              title={collapsed ? 'Expand' : 'Collapse'}
+              data-testid="trade-collapse"
+            >
+              {collapsed ? '▴' : '▾'}
             </button>
-          )}
+            {onClose && (
+              <button type="button" className="sheet-close" onClick={onClose} aria-label="Close trade" data-testid="trade-close">
+                ×
+              </button>
+            )}
+          </span>
         </header>
-        <div className="board-sheet-body">{children}</div>
-        {footer && <footer className="board-sheet-footer">{footer}</footer>}
+        {!collapsed && <div className="board-sheet-body">{children}</div>}
+        {!collapsed && footer && <footer className="board-sheet-footer">{footer}</footer>}
       </section>
     </div>
   );
@@ -260,8 +295,7 @@ function PendingOffer({ game, offer, nameOf, colorOf, sharedDeviceMode, onAction
           const recipient = game.players.find((item) => item.id === id);
           return (
             <li key={id} className="trade-response" data-testid={`trade-response-${id}`} data-response={response ?? 'waiting'}>
-              <PlayerSwatch color={colorOf(id)} />
-              <strong>{nameOf(id)}</strong>
+              <PlayerTag name={nameOf(id)} color={colorOf(id)} testId={`trade-response-player-${id}`} />
               {sharedDeviceMode && response !== 'declined' ? (
                 <span className="trade-response-actions">
                   <button
@@ -302,15 +336,17 @@ function PendingOffer({ game, offer, nameOf, colorOf, sharedDeviceMode, onAction
   );
 }
 
-function TradeResult({ lastTrade, nameOf, onDone }) {
+function TradeResult({ lastTrade, nameOf, colorOf, onDone }) {
   const declined = Object.entries(lastTrade.responses ?? {})
     .filter(([, response]) => response === 'declined')
-    .map(([id]) => nameOf(id));
+    .map(([id]) => id);
   return (
     <div className="trade-result" data-testid="trade-result" data-result={lastTrade.type}>
       {lastTrade.type === 'accepted' && (
         <>
-          <p className="trade-result-title">Trade complete: {nameOf(lastTrade.toPlayerId)} accepted.</p>
+          <p className="trade-result-title">
+            Trade complete: <PlayerTag name={nameOf(lastTrade.toPlayerId)} color={colorOf(lastTrade.toPlayerId)} /> accepted.
+          </p>
           <p className="trade-summary">
             You gave <BundleChips bundle={lastTrade.give} /> and got <BundleChips bundle={lastTrade.receive} />
           </p>
@@ -319,7 +355,11 @@ function TradeResult({ lastTrade, nameOf, onDone }) {
       {lastTrade.type === 'rejected' && <p className="trade-result-title">No one accepted your offer.</p>}
       {lastTrade.type === 'cancelled' && <p className="trade-result-title">Offer cancelled.</p>}
       {lastTrade.type === 'expired' && <p className="trade-result-title">The offer expired.</p>}
-      {declined.length > 0 && <p className="trade-help">Declined: {declined.join(', ')}</p>}
+      {declined.length > 0 && (
+        <p className="trade-help trade-declined">
+          Declined: {declined.map((id, index) => <span key={id}>{index > 0 && ', '}<PlayerTag name={nameOf(id)} color={colorOf(id)} /></span>)}
+        </p>
+      )}
       <div className="board-sheet-actions">
         <button type="button" onClick={onDone} data-testid="trade-done">Done</button>
       </div>
@@ -407,7 +447,17 @@ function TradeControls({
     const canAccept = hasBundle(player.resources, offer.receive);
     const others = offer.toPlayerIds.filter((id) => id !== activeViewerId);
     sheet = (
-      <TradeSheet title={`${nameOf(offer.fromPlayerId)} wants to trade`} testId="incoming-trade" labelledBy="incoming-trade-title">
+      <TradeSheet
+        title={`${nameOf(offer.fromPlayerId)} wants to trade`}
+        titleContent={(
+          <span className="trade-title-who">
+            <PlayerTag name={nameOf(offer.fromPlayerId)} color={colorOf(offer.fromPlayerId)} testId="incoming-trade-from" />
+            <span>{' '}wants to trade</span>
+          </span>
+        )}
+        testId="incoming-trade"
+        labelledBy="incoming-trade-title"
+      >
         <div className="trade-incoming" style={{ '--swatch-color': colorOf(offer.fromPlayerId) }}>
           <p className="status-label">You get</p>
           <BundleChips bundle={offer.give} />
@@ -415,7 +465,11 @@ function TradeControls({
           <BundleChips bundle={offer.receive} />
           <p className="trade-help">
             You have {formatBundle(player.resources)}.
-            {others.length > 0 && ` Also offered to ${others.map(nameOf).join(', ')}; the first to accept gets the trade.`}
+            {others.length > 0 && (
+              <>
+                {' '}Also offered to {others.map((id) => <PlayerTag key={id} name={nameOf(id)} color={colorOf(id)} />)}; the first to accept gets the trade.
+              </>
+            )}
           </p>
           {!canAccept && <p className="game-error" data-testid="incoming-trade-unaffordable">You don’t have the cards they asked for.</p>}
         </div>
@@ -448,7 +502,7 @@ function TradeControls({
   } else if (showResult) {
     sheet = (
       <TradeSheet title="Trade result" testId="trade-flow" onClose={close}>
-        <TradeResult lastTrade={game.lastTrade} nameOf={nameOf} onDone={close} />
+        <TradeResult lastTrade={game.lastTrade} nameOf={nameOf} colorOf={colorOf} onDone={close} />
       </TradeSheet>
     );
   } else if (open && canStart) {

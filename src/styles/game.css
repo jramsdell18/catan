@@ -809,3 +809,367 @@ h1 { margin: 0; font-size: 2.5rem; line-height: 1; }
   .resource-chip { padding: 0.1rem 0.28rem; font-size: 0.76rem; }
   .player-stat-pill { padding-right: 0.3rem; }
 }
+
+/* ---------- v4 visual feedback ---------- */
+
+/* Larger resource card icons in the hand strip. */
+.resource-chip {
+  position: relative;
+  gap: 0.3rem;
+  padding: 0.22rem 0.6rem;
+  font-size: 1rem;
+  border: 1px solid rgba(23, 33, 29, 0.1);
+}
+.resource-chip-icon { font-size: 1.55rem; line-height: 1; }
+.resource-chip strong { font-size: 1.1rem; }
+.resource-chip[data-gain]:not([data-gain='0']) { animation: chip-gain-pop 0.6s ease-out; }
+.hud-player-chip { position: relative; }
+.player-stat-pill { position: relative; }
+
+.card-gain-badge {
+  position: absolute;
+  top: -0.85rem;
+  right: -0.35rem;
+  z-index: 3;
+  min-width: 1.5rem;
+  border-radius: 999px;
+  padding: 0.12rem 0.38rem;
+  background: #1f8a45;
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 900;
+  line-height: 1.1;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  animation: gain-badge-rise 2.4s ease-out both;
+}
+.card-gain-badge.is-subtle {
+  top: -0.7rem;
+  right: -0.3rem;
+  min-width: 1.2rem;
+  padding: 0.08rem 0.3rem;
+  background: #4f7a63;
+  font-size: 0.72rem;
+  opacity: 0.92;
+}
+.hud-player-chip .card-gain-badge { top: -0.75rem; }
+
+.card-gain-flies { position: absolute; inset: 0; pointer-events: none; }
+.card-gain-fly {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1.05rem;
+  height: 1.5rem;
+  margin: -0.75rem 0 0 -0.52rem;
+  border: 1.5px solid #edf3ff;
+  border-radius: 3px;
+  background: linear-gradient(160deg, #2c63ba, #173f86);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  opacity: 0;
+  animation: card-fly-in 0.75s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation-delay: calc(var(--fly-index, 0) * 0.14s);
+}
+
+@keyframes gain-badge-rise {
+  0% { opacity: 0; transform: translateY(0.5rem) scale(0.5); }
+  12% { opacity: 1; transform: translateY(0) scale(1.2); }
+  22% { transform: translateY(-0.1rem) scale(1); }
+  75% { opacity: 1; transform: translateY(-0.45rem) scale(1); }
+  100% { opacity: 0; transform: translateY(-0.9rem) scale(0.95); }
+}
+@keyframes card-fly-in {
+  0% { opacity: 0; transform: translate(0, -3.2rem) rotate(-25deg) scale(0.7); }
+  25% { opacity: 1; }
+  80% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+  100% { opacity: 0; transform: translate(0, 0.1rem) scale(0.9); }
+}
+@keyframes chip-gain-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.14); box-shadow: 0 0 0 3px rgba(31, 138, 69, 0.35); }
+  100% { transform: scale(1); }
+}
+
+/* Award announcement (Longest Road / Largest Army), ~3 seconds, all players. */
+.award-banner-slot {
+  position: absolute;
+  top: 24%;
+  left: 50%;
+  z-index: 6;
+  transform: translateX(-50%);
+  pointer-events: none;
+  width: min(calc(100% - 1.5rem), 30rem);
+  display: flex;
+  justify-content: center;
+}
+.award-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  border: 3px solid var(--award-color, #d9a441);
+  border-radius: 18px;
+  padding: 0.8rem 1.3rem 0.8rem 1rem;
+  background: rgba(255, 250, 239, 0.97);
+  box-shadow: 0 1rem 2.4rem rgba(0, 0, 0, 0.35), 0 0 0 6px rgba(255, 210, 63, 0.35);
+  color: #1d2a25;
+  animation: award-banner-life 3.2s ease-in-out both;
+}
+.award-banner-icon {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--award-color, #d9a441);
+  color: #fffaf0;
+  animation: award-icon-spin 0.9s ease-out both;
+}
+.award-largestArmy .award-banner-icon { color: #fff4d6; }
+.award-banner-text { display: grid; gap: 0.15rem; }
+.award-banner-title {
+  color: #8a4d2a;
+  font-size: 0.8rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.award-banner-player {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 1.25rem;
+  line-height: 1.15;
+}
+.award-banner-dot {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  border: 1px solid rgba(23, 33, 29, 0.35);
+  border-radius: 50%;
+  background: var(--award-color, #d9a441);
+}
+.award-banner-sub { color: #5c6862; font-size: 0.85rem; font-weight: 700; }
+.award-banner-points { color: #1f7a3a; font-size: 0.85rem; font-weight: 800; }
+
+@keyframes award-banner-life {
+  0% { opacity: 0; transform: translateY(-1.2rem) scale(0.6); }
+  10% { opacity: 1; transform: translateY(0) scale(1.06); }
+  16% { transform: translateY(0) scale(1); }
+  88% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-0.6rem) scale(0.96); }
+}
+@keyframes award-icon-spin {
+  0% { transform: rotate(-30deg) scale(0.4); }
+  60% { transform: rotate(8deg) scale(1.12); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+@media (max-width: 760px) {
+  .resource-chip { padding: 0.18rem 0.45rem; font-size: 0.95rem; }
+  .resource-chip-icon { font-size: 1.35rem; }
+  .resource-chip strong { font-size: 1rem; }
+  .award-banner-slot { top: 22%; }
+  .award-banner { gap: 0.7rem; padding: 0.65rem 1rem 0.65rem 0.75rem; }
+  .award-banner-icon { width: 3.2rem; height: 3.2rem; }
+  .award-banner-player { font-size: 1.05rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-gain-badge { animation: gain-fade 2.4s linear both; }
+  .card-gain-fly { display: none; }
+  .resource-chip[data-gain]:not([data-gain='0']) { animation: none; }
+  .award-banner { animation: award-fade 3.2s linear both; }
+  .award-banner-icon { animation: none; }
+}
+@keyframes gain-fade {
+  0% { opacity: 0; }
+  8% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes award-fade {
+  0% { opacity: 0; }
+  6% { opacity: 1; }
+  92% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ---------- v4: trade panel that keeps the board visible ---------- */
+.trade-dock {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 6;
+  display: flex;
+  justify-content: center;
+  padding: 0 0.5rem max(0.5rem, env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.trade-panel {
+  pointer-events: auto;
+  width: min(100%, 44rem);
+  max-height: min(48dvh, 27rem);
+  border-radius: 16px;
+  box-shadow: 0 0.8rem 2rem rgba(0, 0, 0, 0.32);
+}
+.trade-panel.is-collapsed { grid-template-rows: auto; }
+.trade-panel .board-sheet-header { padding: 0.45rem 0.6rem 0.45rem 0.9rem; }
+.trade-panel .board-sheet-header h2 { font-size: 1.05rem; }
+.trade-panel-header-actions { display: inline-flex; gap: 0.35rem; margin-left: auto; }
+.sheet-collapse {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  border-radius: 50%;
+  padding: 0;
+  color: #17211d;
+  background: #efe5cf;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+.trade-panel .sheet-close { width: 40px; height: 40px; min-height: 40px; }
+.trade-panel .board-sheet-body { gap: 0.5rem; padding: 0.2rem 0.9rem 0.7rem; }
+.trade-panel .trade-card-face { min-height: 62px; }
+.trade-title-who { display: inline-flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.player-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 999px;
+  padding: 0.05rem 0.45rem 0.05rem 0.15rem;
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(23, 33, 29, 0.12);
+  vertical-align: middle;
+}
+.player-tag-name { color: #17211d; font-weight: 900; }
+.player-tag .trade-swatch { width: 0.95rem; height: 0.95rem; border-width: 2px; box-shadow: 0 0 0 1px rgba(23, 33, 29, 0.25); }
+.trade-declined { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
+.game-toast-dot { box-shadow: 0 0 0 1px rgba(23, 33, 29, 0.15); }
+
+/* Phone landscape: dock the trade panel on the left so the right player stack stays visible. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .trade-dock {
+    top: 0;
+    right: 7.5rem;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 0.4rem 0.4rem 0.4rem max(0.5rem, env(safe-area-inset-left));
+  }
+  .trade-panel {
+    width: min(44vw, 21rem);
+    max-height: calc(100dvh - 0.8rem);
+  }
+  .trade-panel .trade-card-face { min-height: 48px; padding: 0.2rem; }
+  .trade-panel .trade-cards { gap: 0.3rem; }
+}
+
+.game-toast-text { display: inline; }
+.game-toast-player { display: inline-flex; align-items: center; gap: 0.22rem; font-weight: 900; white-space: nowrap; }
+.game-toast-swatch {
+  display: inline-block;
+  width: 0.62rem;
+  height: 0.62rem;
+  border: 1px solid rgba(23, 33, 29, 0.4);
+  border-radius: 50%;
+  background: var(--toast-player-color, #43534c);
+}
+
+/* ---------- v4: compact player strip (mobile) ---------- */
+.player-strip { display: none; }
+.player-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  border: 2px solid var(--player-color, #999);
+  border-radius: 999px;
+  padding: 0.15rem 0.5rem 0.15rem 0.15rem;
+  background: rgba(255, 250, 239, 0.93);
+  box-shadow: 0 0.25rem 0.7rem rgba(0, 0, 0, 0.18);
+  font-size: 0.72rem;
+  line-height: 1.05;
+}
+.player-tile.is-current { box-shadow: 0 0 0 2px #ffd23f, 0 0.25rem 0.7rem rgba(0, 0, 0, 0.2); }
+.player-tile-face {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--player-color, #999);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 900;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
+}
+.player-tile-face video { width: 100%; height: 100%; object-fit: cover; }
+.player-tile-info { display: grid; gap: 0.08rem; min-width: 0; }
+.player-tile-name { max-width: 4.6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; color: #1d2a25; }
+.player-tile-stats { display: flex; gap: 0.35rem; font-weight: 900; color: #1d2a25; }
+.player-tile-stats b { margin-right: 0.12rem; color: #8a4d2a; font-size: 0.6rem; }
+.player-tile-gain { top: -0.55rem; right: -0.25rem; }
+
+@media (max-width: 760px) and (orientation: portrait) {
+  .player-strip {
+    position: absolute;
+    top: max(0.4rem, env(safe-area-inset-top));
+    right: var(--hud-right, 0.55rem);
+    left: var(--hud-left, 0.55rem);
+    z-index: 3;
+    display: flex;
+    justify-content: center;
+    gap: 0.3rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    pointer-events: none;
+  }
+  .player-tile { flex: 1 1 0; max-width: 6.2rem; }
+  .board-hud .hud-top { top: calc(max(0.4rem, env(safe-area-inset-top)) + 2.9rem); }
+  .table-video-layer { display: none; }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .player-strip {
+    position: absolute;
+    top: 50%;
+    right: max(0.4rem, env(safe-area-inset-right));
+    z-index: 3;
+    display: grid;
+    gap: 0.3rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+  .player-tile { width: 6.6rem; }
+  .table-video-layer { display: none; }
+  .board-hud .hud-bottom { right: calc(7.2rem + env(safe-area-inset-right)); }
+  .settings-widget { right: max(0.4rem, env(safe-area-inset-right)); }
+}
+
+.livekit-status-floating {
+  position: absolute;
+  top: max(0.55rem, env(safe-area-inset-top));
+  left: max(0.55rem, env(safe-area-inset-left));
+  z-index: 6;
+}
+.settings-item.is-muted { color: #8b211d; }
+
+/* +N badges sit on the chip corner instead of floating up into the action buttons. */
+.resource-chip .card-gain-badge { top: -0.55rem; right: -0.3rem; }
+.player-tile-face { color: var(--face-ink, #fff); }
+.player-tile-face > span { color: var(--face-ink, #fff); }
+
+/* Keep the settings gear from covering the trade panel's action buttons.
+   Collapsing or closing the trade panel brings the gear back. */
+@media (max-width: 760px) and (orientation: portrait) {
+  .app-shell:has(.trade-dock[data-collapsed='false']) .settings-widget { visibility: hidden; }
+}

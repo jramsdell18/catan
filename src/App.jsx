@@ -4,6 +4,15 @@ import GameControlPanel from './components/game/GameControlPanel.jsx';
 import StartGameOverlay, { LOBBY_MODES } from './components/game/StartGameOverlay.jsx';
 import SettingsMenu from './components/game/SettingsMenu.jsx';
 import GameOverOverlay from './components/game/GameOverOverlay.jsx';
+import AwardBanner from './components/game/AwardBanner.jsx';
+import PlayerStrip from './components/game/PlayerStrip.jsx';
+import {
+  AWARD_BANNER_MS,
+  CARD_GAIN_MS,
+  detectAwardChanges,
+  detectCardGains,
+  isFreshVisualGame,
+} from './game/visualEvents.js';
 import { createRandomBoard } from './game/board.js';
 import { getBotAction, getBotDelay } from './game/bots.js';
 import { createToastsFromLog, MAX_TOASTS } from './game/toasts.js';
@@ -126,6 +135,10 @@ function App() {
   const [queuedBotOffer, setQueuedBotOffer] = useState(null);
   const [toasts, setToasts] = useState([]);
   const toastLogLengthRef = useRef(0);
+  // Visual feedback derived from synced state changes (awards, card gains).
+  const previousVisualGameRef = useRef(null);
+  const [awardQueue, setAwardQueue] = useState([]);
+  const [cardGains, setCardGains] = useState(null);
   // Join flow: a guest's color request waits for the host's answer.
   const [pendingClaim, setPendingClaim] = useState(null);
   const [claimNotice, setClaimNotice] = useState('');
@@ -134,6 +147,8 @@ function App() {
   // DEV test hooks: pretend to be connected to a room and record outgoing messages.
   const simulatedConnectionRef = useRef(false);
   const outboundLogRef = useRef([]);
+  const [callControls, setCallControls] = useState(null);
+  const [videoParticipants, setVideoParticipants] = useState(null);
 
   const activePlayerCount = confirmedPlayers ?? selectedPlayers;
   const activePlayers = useMemo(() => getActivePlayers(activePlayerCount), [activePlayerCount]);
@@ -884,6 +899,57 @@ function App() {
     if (next.length) setToasts((current) => [...current, ...next].slice(-MAX_TOASTS));
   }, [game]);
 
+  // Awards and card gains: compare with the previous synced state so every client
+  // (host, guests, solo bots) plays the same animations when the state arrives.
+  // Timers persist across unrelated state changes: a later move without card gains
+  // must not cancel a pending animation or leave the +N badges on screen.
+  const cardGainTimersRef = useRef([]);
+  useEffect(() => () => {
+    cardGainTimersRef.current.forEach((timer) => window.clearTimeout(timer));
+    cardGainTimersRef.current = [];
+  }, []);
+  useEffect(() => {
+    const clearGainTimers = () => {
+      cardGainTimersRef.current.forEach((timer) => window.clearTimeout(timer));
+      cardGainTimersRef.current = [];
+    };
+    const previous = previousVisualGameRef.current;
+    previousVisualGameRef.current = game;
+    if (!game) {
+      clearGainTimers();
+      setAwardQueue([]);
+      setCardGains(null);
+      return;
+    }
+    const awards = detectAwardChanges(previous, game);
+    if (awards.length) setAwardQueue((current) => [...current, ...awards].slice(-4));
+    const gains = detectCardGains(previous, game, viewerId);
+    if (!gains) {
+      if (previous && isFreshVisualGame(previous, game)) {
+        clearGainTimers();
+        setCardGains(null);
+      }
+      return;
+    }
+    clearGainTimers();
+    // After a roll, wait for the dice to land before showing the cards arriving.
+    const delay = gains.cause === 'rollDice' ? 850 : 0;
+    const showTimer = window.setTimeout(() => setCardGains(gains), delay);
+    const hideTimer = window.setTimeout(() => {
+      setCardGains((current) => (current === gains ? null : current));
+    }, delay + CARD_GAIN_MS);
+    cardGainTimersRef.current = [showTimer, hideTimer];
+  }, [game, viewerId]);
+
+  const currentAward = awardQueue[0] ?? null;
+  useEffect(() => {
+    if (!currentAward) return undefined;
+    const timer = window.setTimeout(() => {
+      setAwardQueue((current) => (current[0]?.id === currentAward.id ? current.slice(1) : current));
+    }, AWARD_BANNER_MS);
+    return () => window.clearTimeout(timer);
+  }, [currentAward]);
+
   const dismissToast = useCallback((id) => {
     setToasts((current) => current.filter((toast) => toast.id !== id));
   }, []);
@@ -1082,6 +1148,16 @@ function App() {
         });
       },
       queueBotTradeOffer: (give, receive) => setQueuedBotOffer({ give, receive }),
+      // Dev/test hook: set award holders directly so award animations can be exercised.
+      setAwards: ({ longestRoad, largestArmy } = {}) => {
+        setGame((current) => {
+          if (!current) return current;
+          const next = structuredClone(current);
+          if (longestRoad !== undefined) next.longestRoadPlayerId = longestRoad;
+          if (largestArmy !== undefined) next.largestArmyPlayerId = largestArmy;
+          return next;
+        });
+      },
       // Pretend this tab joined a LiveKit room (no network). Feed host messages
       // with receiveMultiplayerMessage and inspect what we sent with getOutboundMessages.
       simulateRoomConnection: ({ participantId, displayName = 'Tester', isRoomCreator = false, roomName = 'catan-table-test' }) => {
@@ -1157,7 +1233,9 @@ function App() {
           diceRoll={diceRoll}
           productionTileIds={productionTileIds}
           pendingRoadEdgeIds={selectedRoadBuildingEdges}
+          cardGains={cardGains}
         />
+        <AwardBanner award={currentAward} players={game?.players ?? activePlayers} />
         {!isLocalMode && <LiveKitTableCall
           players={activePlayers}
           playerStats={playerStats}
@@ -1169,7 +1247,20 @@ function App() {
           onDataMessage={handleDataMessage}
           onLocalParticipantChange={handleLocalParticipantChange}
           onParticipantPresenceChange={handleParticipantPresenceChange}
+          onParticipantsChange={setVideoParticipants}
+          onCallControlsChange={setCallControls}
         />}
+        {game && (
+          <PlayerStrip
+            players={activePlayers}
+            game={game}
+            playerView={playerView}
+            stats={playerStats}
+            participantsByPlayerId={videoParticipants}
+            currentPlayerId={game.currentPlayerId}
+            cardGains={cardGains}
+          />
+        )}
         {!game && (
           <StartGameOverlay
             mode={lobbyMode}
@@ -1244,6 +1335,7 @@ function App() {
           onLoadTestBoard={handleLoadTestBoard}
           toasts={toasts}
           onDismissToast={dismissToast}
+          cardGains={cardGains}
         />
         <SettingsMenu
           game={game}
@@ -1261,6 +1353,7 @@ function App() {
           onRestartGame={handleRestartGame}
           localTestMode={isLocalTestMode}
           onEnableLocalTestMode={import.meta.env.DEV ? handleEnableLocalTestMode : null}
+          callControls={callControls}
           devTools={import.meta.env.DEV ? {
             game,
             boardSeed: board.seed,

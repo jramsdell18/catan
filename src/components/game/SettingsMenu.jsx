@@ -22,6 +22,7 @@ function SettingsMenu({
   localTestMode = false,
   onEnableLocalTestMode = null,
   devTools = null,
+  callControls = null,
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
@@ -107,6 +108,36 @@ function SettingsMenu({
               <span aria-hidden="true">?</span> How to play (rules)
             </a>
           </section>
+          {callControls && (
+            <section className="settings-section" aria-label="Voice and video" data-testid="settings-call">
+              <p className="settings-heading">Voice & video</p>
+              <button
+                type="button"
+                className={'settings-item' + (callControls.micEnabled ? '' : ' is-muted')}
+                onClick={() => callControls.toggleMicrophone()}
+                aria-pressed={!callControls.micEnabled}
+                data-testid="settings-mic"
+              >
+                <span aria-hidden="true">{callControls.micEnabled ? 'MIC' : 'OFF'}</span>
+                {callControls.micEnabled ? 'Mute microphone' : 'Unmute microphone'}
+              </button>
+              <button type="button" className="settings-item" onClick={() => callControls.toggleCamera()} data-testid="settings-camera">
+                <span aria-hidden="true">CAM</span>
+                {callControls.cameraEnabled ? 'Turn camera off' : 'Turn camera on'}
+              </button>
+              {callControls.needsAudioStart && (
+                <button type="button" className="settings-item" onClick={() => callControls.startAudio()} data-testid="settings-start-audio">
+                  Start audio
+                </button>
+              )}
+              <button type="button" className="settings-item" onClick={run(callControls.copyInvite)} data-testid="settings-copy-invite">
+                Copy invite link
+              </button>
+              <button type="button" className="settings-item" onClick={run(callControls.leave)} data-testid="settings-leave-call">
+                Leave call
+              </button>
+            </section>
+          )}
           {import.meta.env.DEV && (
             <section className="settings-section settings-dev" aria-label="Developer">
               <p className="settings-heading">Developer</p>
